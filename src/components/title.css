@@ -1,0 +1,378 @@
+/* Layout for the start screen and battle selection. */
+
+.front {
+  --front-gold: #edc88c;
+  --front-muted: #bcc8be;
+  --front-ink: #f8efdc;
+  --front-panel: #101b1ceb;
+  --front-line: #bf9b615c;
+  --front-text: 14px;
+  --front-display: clamp(23px, 2.8vw, 43px);
+  position: relative;
+  min-height: 100svh;
+  color: var(--front-ink);
+  background: #121b1a;
+  font-size: var(--front-text);
+}
+
+.front-art, .front-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.front-art {
+  object-fit: cover;
+  object-position: center 46%;
+}
+
+.front-shade {
+  background: linear-gradient(90deg,#0b1415f0 0%,#0c1715ba 37%,#151d1780 76%), linear-gradient(0deg,#0a1415 2%,transparent 83%);
+}
+
+.front-content {
+  position: relative;
+  width: min(1120px, 100%);
+  margin-inline: auto;
+  padding: 24px 28px 38px;
+}
+
+.front-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--front-line);
+  padding-bottom: 16px;
+}
+
+.front-brand, .front-random {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.front-brand {
+  font: 700 var(--front-display)/1.1 var(--font-display);
+  color: var(--front-gold);
+}
+
+.front svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+.front-intro {
+  margin: clamp(26px, 7vh, 76px) 0 22px;
+}
+
+.front h1, .front h2 {
+  margin: 0;
+  font: 700 var(--front-display)/1.16 var(--font-display);
+}
+
+.front p {
+  color: var(--front-muted);
+  margin: 6px 0 0;
+}
+
+.front-setup {
+  display: grid;
+  grid-template-columns: 1fr 1.18fr;
+  gap: 16px;
+}
+
+.front-panel {
+  padding: 16px;
+  border: 1px solid var(--front-line);
+  background: var(--front-panel);
+  border-radius: 6px;
+  box-shadow: 0 9px 32px #0006;
+}
+
+.front-panel h2 {
+  color: var(--front-gold);
+  font-size: var(--front-text);
+}
+
+.front-map-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.front button, .front-difficulties span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border: 1px solid var(--front-line);
+  border-radius: 4px;
+  color: var(--front-ink);
+  background: #1a2727;
+  font-size: var(--front-text);
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 37px;
+}
+
+.front button:hover, .front button[aria-pressed="true"], .front-difficulties input:checked + span {
+  color: var(--front-gold);
+  border-color: transparent;
+  background: #263431;
+}
+
+.front button:focus-visible, .front-difficulties input:focus-visible + span, .front-random input:focus-visible {
+  outline: 2px solid #88d4e6;
+  outline-offset: 2px;
+}
+
+.front .front-map {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.front-map span span {
+  display: block;
+  color: var(--front-muted);
+  font-weight: 400;
+}
+
+.front-briefing {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+}
+
+.front-briefing p {
+  margin: 0;
+}
+
+.front-briefing fieldset {
+  min-width: 0;
+  margin-top: 6px;
+  border: 0;
+  padding: 0;
+}
+
+.front-briefing legend {
+  padding: 0;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+
+.front-difficulties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.front-difficulties label {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+.front-difficulties input {
+  position: absolute;
+  opacity: 0;
+}
+
+.front-random {
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.front-random input {
+  accent-color: var(--front-gold);
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+}
+
+.front .front-launch {
+  min-height: 46px;
+  background: var(--front-gold);
+  color: #16201e;
+}
+
+.front .front-launch:hover {
+  background: #ffdda6;
+  color: #16201e;
+}
+
+@media (max-width: 750px) {
+  .front-content {
+    padding: 14px 13px 26px;
+  }
+
+  .front-setup {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .front-intro {
+    margin-top: 22px;
+  }
+
+  .front-brand svg {
+    display: none;
+  }
+}
+
+.front {
+  --front-gold: var(--champagne);
+  --front-display: clamp(42px, 6vw, 86px);
+  --frame-face: var(--enamel);
+  --control-face: #26343d;
+  --front-selected-face: linear-gradient(115deg, #3a4246, #27343a);
+}
+
+.front-shade {
+  background: linear-gradient(0deg,#070e14 1%,#08131bbe 46%,transparent 90%), linear-gradient(90deg,#081019d9,#0c151d55 65%,#11202820);
+}
+
+.front-content {
+  max-width: 1240px;
+}
+
+.front-brand {
+  font: 700 var(--front-text)/1 var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: .14em;
+}
+
+.front-brand svg {
+  width: 25px;
+  height: 25px;
+}
+
+.front-intro {
+  margin: clamp(35px, 8vh, 105px) 0 30px;
+}
+
+.front-intro h1 {
+  width: fit-content;
+  color: transparent;
+  background: linear-gradient(#fff9e5 22%,#d7c5a5 55%,#a89273 82%,#fff5d7);
+  background-clip: text;
+  letter-spacing: -.045em;
+}
+
+.front .front-panel {
+  padding: 18px;
+}
+
+.front-panel > h2, .front-briefing legend {
+  text-transform: uppercase;
+  letter-spacing: .13em;
+}
+
+.front .briefing-art {
+  display: grid;
+  align-content: end;
+  min-height: 86px;
+  padding: 14px 18px;
+  margin: -17px -17px 3px;
+  background: linear-gradient(0deg,#152227,transparent 130%), url('../assets/images/blue-citadel.jpg') center 43% / cover;
+}
+
+.front .briefing-art h2 {
+  font-family: var(--font-display);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #fff7df;
+}
+
+.front .front-map {
+  justify-content: flex-start;
+  position: relative;
+  padding: 9px 13px;
+}
+
+.front-map > svg {
+  margin-left: auto;
+}
+
+.front button:focus-visible,.front-difficulties input:focus-visible + span {
+  outline-offset: -3px;
+}
+
+.realm-seal {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 5px;
+  color: #ede2bf;
+  background: var(--gilt);
+  clip-path: polygon(50% 0,98% 23%,90% 78%,50% 100%,10% 78%,2% 23%);
+  position: relative;
+  isolation: isolate;
+}
+
+.realm-seal::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  clip-path: inherit;
+  background: linear-gradient(145deg,var(--realm),#152025);
+}
+
+.seal-desert {
+  --realm: #5b816b;
+}
+
+.seal-arctic {
+  --realm: #7294a9;
+}
+
+.seal-volcanic {
+  --realm: #a4664b;
+}
+
+.seal-industrial {
+  --realm: #726483;
+}
+
+.front .front-launch:hover {
+  filter: brightness(1.1);
+}
+
+.front button, .front-difficulties span {
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: var(--control-face);
+}
+
+.front button:hover, .front-difficulties label:hover span {
+  background: #32434a;
+}
+
+.front button[aria-pressed=true], .front-difficulties input:checked + span {
+  border-color: transparent;
+  background: var(--front-selected-face);
+}
+
+.front button:focus-visible, .front-difficulties input:focus-visible + span {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.front .front-launch, .front .front-launch:hover {
+  background: linear-gradient(112deg,#a99471,#e7d8b5 42%,#ccba97);
+  color: #172327;
+  font-family: var(--font-display);
+  letter-spacing: .06em;
+}
+
+.front .briefing-art {
+  margin: -17px -17px 3px;
+  border-radius: calc(var(--panel-radius) - 1px) calc(var(--panel-radius) - 1px) 0 0;
+}

@@ -1,0 +1,82 @@
+/* Shared controls for the menus and battlefield. */
+
+:root {
+  --panel-radius: 10px;
+  --control-radius: 6px;
+  --press-depth: 1px;
+  --control-ease: 150ms cubic-bezier(.2,.8,.3,1);
+  --control-selected-line: #c8b58990;
+  --glint: #ecddbbc9;
+}
+
+.game-ui .game-control, .game-ui .front-difficulties label > span {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--control-radius);
+  border: 1px solid transparent;
+  transition: background-color var(--control-ease), color var(--control-ease), transform var(--control-ease), box-shadow var(--control-ease);
+}
+
+.game-ui .game-control::after, .game-ui .front-difficulties label > span::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: radial-gradient(80px circle at var(--pointer-x,50%) var(--pointer-y,50%), var(--glint), transparent);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity var(--control-ease);
+}
+
+@media (hover:hover) {
+  .game-ui .game-control:enabled:hover::after, .game-ui .front-difficulties label:hover > span::after {
+    opacity: 1;
+  }
+}
+
+.game-ui .game-control:enabled:active, .game-ui .front-difficulties label:active > span {
+  transition-duration: 0s;
+  transform: translateY(var(--press-depth)) scale(.985);
+  filter: brightness(.92);
+}
+
+.game-ui .game-control:focus-visible, .game-ui .front-difficulties input:focus-visible + span {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.game-ui .game-control:is([aria-pressed=true], [aria-expanded=true]), .game-ui .front-difficulties input:checked + span {
+  border-color: transparent;
+  box-shadow: inset 0 -2px var(--control-selected-line);
+}
+
+.game-ui .game-control:disabled {
+  opacity: .48;
+  cursor: default;
+}
+
+.game-ui :is(.battle-tools,.battle-score,.battle-panel,.front-panel) {
+  border-radius: var(--panel-radius);
+  border-color: transparent;
+}
+
+.game-ui .battle-tools .game-control {
+  border-radius: var(--control-radius);
+}
+
+.game-ui .battle button:hover, .game-ui .front button:hover, .game-ui .front button[aria-pressed=true] {
+  border-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-ui .game-control, .game-ui .game-control::after, .game-ui .front-difficulties label > span {
+    transition: none;
+  }
+
+  .game-ui .game-control:enabled:active, .game-ui .front-difficulties label:active > span {
+    transform: none;
+  }
+}

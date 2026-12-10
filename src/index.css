@@ -1,0 +1,68 @@
+/* Global page styles and shared game interface rules. */
+
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #0D111E;
+    color: #F1F5F9;
+    font-size: 15px;
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #121728;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+:root {
+  --facet: polygon(0 9px, 9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px));
+  --gilt: linear-gradient(123deg, #534735 0%, #ac9774 8%, #fff7d8 15%, #a18960 23%, #514a3b 38%, #ddcdaa 58%, #fff4ce 63%, #8a7859 77%, #443e34 89%, #d6cbac);
+  --enamel: linear-gradient(158deg, #29363d 0%, #172329 19%, #10191f 65%, #1b292d);
+  --champagne: #e7d9b5;
+}
+
+:root {
+  --frame-line: #c8bca43d;
+  --frame-lit: #daccaa9c;
+  --frame-face: linear-gradient(150deg,#24343aee,#111c23f2 60%,#18282cf2);
+  --control-face: #26343a;
+  --focus-ring: #a8e5eb;
+}
+
+.front .front-panel, .battle .battle-panel {
+  border: 1px solid transparent;
+  border-radius: var(--panel-radius);
+  background: var(--frame-face);
+  box-shadow: 0 5px 18px #080e1738;
+}
