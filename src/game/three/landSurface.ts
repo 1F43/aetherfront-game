@@ -455,6 +455,7 @@ export function buildLandSurface(
   const depths: number[] = [];
   const sediment: number[] = [];
   const soil: number[] = [];
+  const turf: number[] = [];
   const roadShade: number[] = [];
   const shelter = shadeField.slice();
   for (const id of foundations) shelter[id] = 1;
@@ -507,35 +508,27 @@ export function buildLandSurface(
   const temp = new THREE.Color();
   const meadowInk = vegetated ? meadowPalettes[region].map((hex) => new THREE.Color(hex)) : [];
 
-  function meadowStand(x: number, z: number, bank: number, pigment?: THREE.Color) {
-    const cover = sample(shadeField, x, z);
-    const field = soilNoise(x * 0.14 + z * 0.037, z * 0.16, seed + 179);
-    const edge = 0.16 * (soilNoise(x * 0.63, z * 0.63, seed + 51) - 0.5);
+  function meadowAt(x: number, z: number, bank: number, pigment?: THREE.Color) {
+    const canopy = sample(shadeField, x, z);
+    const hollow = soilNoise(x * 0.11 + z * 0.045, z * 0.18, seed + 179);
+    const tuft = soilNoise(x * 0.56, z * 0.49, seed + 51);
+    const dampBank = smooth(bank, -6.6, -2.8) * (1 - smooth(bank, -1.35, -0.5));
+    const moist = smooth(0.71 * hollow + 0.29 * dampBank, 0.35, 0.68);
+    const dry =
+      (1 - smooth(canopy, 0.08, 0.48)) * (1 - dampBank) * (1 - smooth(hollow, 0.21, 0.49));
+    const shade = smooth(canopy, 0.19, 0.77);
+    const growth = smooth(0.57 * hollow + 0.24 * tuft + 0.14 * dampBank + 0.12 * shade, 0.24, 0.68);
+    const tall = smooth(0.73 * growth + 0.27 * tuft, 0.44, 0.86) * (1 - 0.44 * shade);
+
     if (pigment) {
-      const drift = field + edge;
-      const moist = Math.max(
-        1 - smooth(drift, 0.17, 0.32),
-        smooth(bank, -6, -4.8) * smooth(drift, 0.58, 0.72),
-      );
-      const dry =
-        (1 - smooth(cover, 0.1, 0.3)) * (1 - smooth(bank, -4.4, -3.2)) * smooth(drift, 0.62, 0.8);
-      const shaded = Math.max(
-        smooth(cover, 0.32, 0.62) * smooth(field, 0.27, 0.43),
-        smooth(bank, -5, -3.4) * (1 - smooth(drift, 0.35, 0.51)),
-      );
       pigment
         .copy(meadowInk[grassStand.common])
         .lerp(meadowInk[grassStand.fresh], moist)
-        .lerp(meadowInk[grassStand.dry], dry)
-        .lerp(meadowInk[grassStand.shaded], shaded);
+        .lerp(meadowInk[grassStand.dry], dry * 0.74)
+        .lerp(meadowInk[grassStand.shaded], shade * 0.8);
     }
 
-    if ((cover > 0.47 && field > 0.35) || (bank > -4.2 && field + edge < 0.43))
-      return grassStand.shaded;
-    if (cover < 0.2 && bank < -3.8 && field + edge > 0.71) return grassStand.dry;
-    if (field + edge < 0.24 || (bank > -5.4 && field + edge > 0.65)) return grassStand.fresh;
-
-    return grassStand.common;
+    return { growth, tall };
   }
 
   function paint(x: number, z: number, w: number, r: number, temp: THREE.Color, bank: number) {
@@ -544,27 +537,28 @@ export function buildLandSurface(
       0.25 * Math.sin(x * 0.16 + Math.cos(z * 0.3) + seed) +
       0.16 * Math.sin(z * 0.37 - seed + x * 0.17) +
       0.09 * Math.sin(z * 0.86 + x * 0.61);
+    const meadow = vegetated ? meadowAt(x, z, bank, temp) : null;
 
-    if (vegetated) {
-      meadowStand(x, z, bank, temp);
+    if (meadow) {
       temp.multiplyScalar(0.97 + 0.06 * noise);
     } else {
       temp.copy(low).lerp(high, noise);
     }
-
     temp
       .lerp(cliff, smooth(r, -1, 1) * (1 - hillsideSoil(x, z)) * 0.55)
       .lerp(shore, w > 0 ? smooth(w, 0.04, 0.51) * sandCover(x, z, r) : 0);
+
     const shade =
-      sample(shadeField, x - 0.48, z + 0.32) * 0.3 + sample(shadeField, x - 1.05, z + 0.64) * 0.18;
-    temp.multiplyScalar(1 - shade * (region === 'falls' ? 1.5 : 1));
+      sample(shadeField, x - 0.48, z + 0.32) * 0.18 + sample(shadeField, x - 1.05, z + 0.64) * 0.13;
+    temp.multiplyScalar(1 - shade * (region === 'falls' ? 1.24 : 1));
+    return meadow?.growth ?? 0;
   }
 
   function vertex(x: number, z: number, r: number, bank = bankDistance(x, z)) {
     const w = smooth(bank, -1.5, 0.45),
       y = relief(x, z, bank, r);
     const index = depths.length;
-    paint(x, z, w, r, temp, bank);
+    turf.push(paint(x, z, w, r, temp, bank));
     pts.push(x, y, z);
     rgb.push(temp.r, temp.g, temp.b);
     uv.push(x * 0.26, -z * 0.26);
@@ -649,6 +643,7 @@ export function buildLandSurface(
   geo.setAttribute('coverage', new THREE.Float32BufferAttribute(road, 4));
   geo.setAttribute('sediment', new THREE.Float32BufferAttribute(sediment, 1));
   geo.setAttribute('hillSoil', new THREE.Float32BufferAttribute(soil, 1));
+  geo.setAttribute('turfDensity', new THREE.Float32BufferAttribute(turf, 1));
   geo.setAttribute('roadShade', new THREE.Float32BufferAttribute(roadShade, 1));
   geo.setAttribute('flowerCover', new THREE.Float32BufferAttribute(bloom, 1));
   geo.setIndex(shoreline.indices);
@@ -747,7 +742,7 @@ export function buildLandSurface(
       exposure(x, z, mass(x, z), smooth(bankDistance(x, z), -1.5, 0.45)),
     tintFromGround: paintLayers.tintFromGround,
     tilledAt: gardens.tilledAt,
-    meadowStand,
+    meadowAt,
     meadowFringe,
     woodlandEdge,
     inCascade(x: number, z: number) {

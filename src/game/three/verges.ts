@@ -5,7 +5,6 @@ import { BUILDING_STATS } from '../constants';
 import { regionFor } from '../generateRealm';
 import type { LevelData } from '../types';
 import { meadowMargin, type buildLandSurface } from './landSurface';
-import { meadowPalettes } from './meadow';
 import type { ShrubSite } from './shrub';
 import { soilNoise, type PavingRun } from './roadSurface';
 import type { GroundConditions } from './groundConditions';
@@ -34,7 +33,7 @@ function meadowBlades(form: number, distant = false) {
 
     function vertex(t: number, side: number) {
       const bend = reach * t * (form === 2 ? 0.14 + 0.86 * t : form === 1 ? 0.5 + 0.5 * t : 1);
-      const edge = width * side * (0.67 + 0.38 * Math.sin(t * Math.PI) - 0.64 * t * t);
+      const edge = width * side * (1 - t) * (0.63 + 0.87 * Math.sin(t * Math.PI));
       const sweep = arc * t * t + edge;
       positions.push(
         x + dx * bend - dz * sweep,
@@ -43,7 +42,7 @@ function meadowBlades(form: number, distant = false) {
       );
       roots.push(x, t, z);
       normals.push(dx * t * 0.28, 0.98, dz * t * 0.28);
-      colors.push(0.9 + 0.15 * t, 0.92 + 0.12 * t, 0.88 + 0.14 * t);
+      colors.push(0.9 + 0.19 * t, 0.92 + 0.16 * t, 0.88 + 0.15 * t);
     }
 
     const segments = distant ? 2 : form === 0 ? 3 : 4;
@@ -182,20 +181,17 @@ export function buildVerges(
           transformed.y *= 1. + twist * .52 * bladeRoot.y;
           vec2 windInClump = vec2(dot(normalize(instanceMatrix[0].xz), meadowWind.xy),
                                   dot(normalize(instanceMatrix[2].xz), meadowWind.xy));
-          float sway = sin(meadowTime * 1.38 + dot(instanceMatrix[3].xz, vec2(.27, .44)));
-          float gust =
-              .78 + .34 * sin(meadowTime * 2.5 - dot(instanceMatrix[3].xz, meadowWind.xy) * .65);
-          transformed.xz +=
-              windInClump * position.y * position.y * (.27 * sway + meadowWind.z * gust);
+          float wave = meadowTime * 1.72 - dot(instanceMatrix[3].xz, meadowWind.xy) * .78;
+          float gust = .71 + .29 * sin(wave) + .14 * sin(wave * 1.57 + rootKey.x * .11);
+          float flex = bladeRoot.y * bladeRoot.y * position.y;
+          transformed.xz += windInClump * flex * (.045 * sin(wave) + .19 * meadowWind.z * gust);
         `,
       );
   };
 
   surface.tintFromGround(foliage, 'grass');
   conditions.vegetation(foliage);
-  const bladeTints = (
-    meadow ? meadowPalettes[region] : ['#9a9b76', '#989d6d', '#828f79', '#ada47e']
-  ).map((hex) => new THREE.Color(hex));
+  const bankGrass = new THREE.Color(region === 'winter' ? '#9d9f87' : '#aca478');
   const blocked = new Set<number>();
 
   for (const b of level.buildings) {
@@ -384,19 +380,14 @@ export function buildVerges(
                 const x = 2 * i + pitch * (ix + 0.5 + (random() - 0.5) * 0.75);
                 const z = 2 * j + pitch * (iz + 0.5 + (random() - 0.5) * 0.75);
                 if (surface.tilledAt(x, z)) continue;
-                const fertile =
-                  0.68 * soilNoise(x * 0.28, z * 0.28, seed + 74) +
-                  0.32 * soilNoise(x * 0.81, z * 0.81, seed + 84);
                 const traffic = surface.wearAt(x, z, 0);
                 const pavingRate = surface.wearAt(x, z, 1);
-                const growth = THREE.MathUtils.smoothstep(fertile, 0.24, 0.72);
                 const cover = roadside ? surface.roadCover(x, z) : 0;
                 const verge = cover > 0.045 && cover < 0.73 && traffic < 0.62;
-                const density =
-                  (meadow ? 1 : 0.06 + 0.88 * growth) * (exterior ? surface.meadowFringe(x, z) : 1);
+                const fringe = exterior ? surface.meadowFringe(x, z) : 1;
 
                 if (
-                  random() > density * (1 - traffic * 0.65) * (1 - pavingRate) ||
+                  random() > fringe * (1 - traffic * 0.65) * (1 - pavingRate) ||
                   traffic > 0.62 ||
                   pavingRate > 0.32 ||
                   surface.inCascade(x, z)
@@ -404,11 +395,15 @@ export function buildVerges(
                   continue;
 
                 const bank = surface.bankDistance(x, z);
-                if (bank > -3.4 && bank > -surface.bareBankWidth(x, z) + 0.16 * (fertile - 0.5))
+                const turf = meadow ? surface.meadowAt(x, z, bank, color) : null;
+                const growth =
+                  turf?.growth ??
+                  THREE.MathUtils.smoothstep(soilNoise(x * 0.31, z * 0.39, seed + 74), 0.24, 0.72);
+                if (bank > -3.4 && bank > -surface.bareBankWidth(x, z) + 0.16 * (growth - 0.5))
                   continue;
                 if (bankPlants && (bank < -3.8 || growth < 0.66 || random() > 0.22)) continue;
-                const exposed = surface.rockExposure(x, z);
 
+                const exposed = surface.rockExposure(x, z);
                 if (
                   exposed > 0.38 &&
                   (surface.hillsideSoil(x, z) < 0.72 ||
@@ -417,8 +412,6 @@ export function buildVerges(
                 )
                   continue;
 
-                const field =
-                  0.75 * soilNoise(x * 0.13 + z * 0.045, z * 0.18, seed + 142) + 0.25 * fertile;
                 let shelter = 0,
                   canopy = 0,
                   inkWeight = 0;
@@ -440,17 +433,14 @@ export function buildVerges(
                     shrubInk.b += weight * shrub.color.b;
                   }
 
-                const tall = Math.max(
-                  THREE.MathUtils.smoothstep(field, 0.53, 0.77),
-                  0.83 * shelter * (1 - canopy),
-                );
+                const tall = Math.max(turf?.tall ?? growth * 0.35, 0.83 * shelter * (1 - canopy));
                 const thickness = Math.max(growth, shelter);
-
                 if (
                   meadow &&
-                  random() > (0.11 + 0.37 * thickness + 0.46 * tall) * (1 - 0.35 * canopy)
+                  random() > (0.13 + 0.34 * thickness + 0.4 * tall) * (1 - 0.44 * canopy)
                 )
                   continue;
+
                 const pressed =
                   (1 - 0.78 * traffic) *
                   (verge ? 0.72 : tile === 'forest' ? 0.74 + 0.26 * shelter : 1);
@@ -475,15 +465,13 @@ export function buildVerges(
 
                 const habit =
                   0.48 * tall +
-                  0.32 * fertile +
+                  0.32 * growth +
                   0.2 * soilNoise(x * 1.24, z * 1.24, seed + 22) -
                   0.6 * traffic;
                 const form = habit < 0.26 ? 0 : habit > 0.66 ? 2 : 1;
                 dummy.updateMatrix();
                 stands[form].blades.push(dummy.matrix.clone());
-
-                const stand = surface.meadowStand(x, z, bank);
-                color.copy(bladeTints[stand]);
+                if (!turf) color.copy(bankGrass);
                 if (inkWeight > 0)
                   color.lerp(shrubInk.multiplyScalar(1 / inkWeight), 0.9 * shelter);
                 stands[form].greens.push(color.multiplyScalar(1.04 + 0.12 * random()).clone());

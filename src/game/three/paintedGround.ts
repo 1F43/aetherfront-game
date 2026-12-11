@@ -47,6 +47,7 @@ export function paintedGround(
   brush.anisotropy = anisotropy;
   const region = regionFor(level);
   const palette = terrainPigments[region];
+  const hasMeadow = Number(region === 'forest' || region === 'falls' || region === 'mountains');
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: meadow,
@@ -64,9 +65,7 @@ export function paintedGround(
     shader.uniforms.villageGrid = { value: new THREE.Vector2(level.width, level.height) };
     shader.uniforms.rockGrainMap = { value: rockGrain };
     shader.uniforms.landSeed = { value: (level.landscapeSeed ?? 0) % 173 };
-    shader.uniforms.forestPaint = {
-      value: Number(region === 'forest' || region === 'falls' || region === 'mountains'),
-    };
+    shader.uniforms.forestPaint = { value: hasMeadow };
     shader.uniforms.roadTint = { value: new THREE.Color(palette.road) };
     shader.uniforms.stoneTint = { value: new THREE.Color(palette.rock) };
     shader.uniforms.capTint = { value: new THREE.Color(palette.cap) };
@@ -76,9 +75,9 @@ export function paintedGround(
     shader.vertexShader =
       `
         attribute vec4 coverage;
-        attribute float sediment, hillSoil, flowerCover, roadShade;
+        attribute float sediment, hillSoil, flowerCover, roadShade, turfDensity;
         varying vec4 cover;
-        varying float groundHeight, sandDeposit, soilPocket, smoothUp, bloom, shelter;
+        varying float groundHeight, sandDeposit, soilPocket, smoothUp, bloom, shelter, sward;
       ` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -91,6 +90,7 @@ export function paintedGround(
           smoothUp = normal.y;
           bloom = flowerCover;
           shelter = roadShade;
+          sward = turfDensity;
         `,
       );
 
@@ -102,7 +102,7 @@ export function paintedGround(
         uniform vec3 roadTint, stoneTint, capTint;
         uniform vec2 villageGrid;
         varying vec4 cover;
-        varying float groundHeight, sandDeposit, soilPocket, smoothUp, bloom, shelter;
+        varying float groundHeight, sandDeposit, soilPocket, smoothUp, bloom, shelter, sward;
 
         float fieldHash(vec2 p) {
           return fract(sin(dot(p, vec2(37.19, 83.71))) * 19386.37);
@@ -153,20 +153,22 @@ export function paintedGround(
             float moisture = smoothstep(
                 .21, .76, .64 * broad + .36 * fieldNoise(p * .057 - offset) + cover.z * .13);
 
-            vec2 brushUV = p * .082 + vec2(broad, pigment) * .027;
+            vec2 brushUV = p * .082 + vec2(broad, pigment) * .077;
             float strokes = texture2D(meadowBrush, brushUV).r - .50;
             float fine =
                 texture2D(meadowBrush, mat2(.8, -.6, .6, .8) * brushUV * 1.76 + .31).r - .50;
-            float wash = smoothstep(.24, .77,
-                                    .65 * fieldNoise(p * vec2(.084, .135) + offset) + .35 * broad -
-                                        .25 * cover.z);
-            vec3 meadowColor = vColor.rgb * mix(vec3(.84, .95, .96), vec3(1.11, 1.035, .91), wash) *
-                               (.97 + .10 * (pigment - .5) + .38 * strokes + .065 * fine);
+            float wash = smoothstep(.17, .85,
+                                    .58 * fieldNoise(p * vec2(.084, .135) + offset) +
+                                        .42 * (1. - sward) - .22 * cover.z);
+            vec3 meadowColor =
+                vColor.rgb * mix(vec3(.78, .94, .96), vec3(1.16, 1.06, .88), wash) *
+                (.98 + .13 * (pigment - .5) + (.14 + .72 * sward) * strokes + .10 * fine);
             vec3 litter =
                 mix(vec3(.13, .096, .055), vec3(.20, .18, .105), pigment) * (.63 + 2.45 * leafLuma);
             float understory =
-                smoothstep(.37, .86, cover.z * .66 + (1. - moisture) * .40 + .25 * pigment);
-            vec3 forestColor = meadowColor * mix(vec3(1.), vec3(.68, .77, .81), understory);
+                smoothstep(.37, .91, cover.z * .84 + (1. - sward) * .23 + .19 * pigment);
+            vec3 forestColor = mix(meadowColor, mix(meadowColor * vec3(.72, .85, .92), litter, .22),
+                                   understory * .78);
             vec3 grassColor = mix(vColor.rgb * (.81 + greens.g * 1.05 + wind * .065 * sandRipples),
                                   forestColor, forestPaint);
 
@@ -228,8 +230,10 @@ export function paintedGround(
             vec3 dust = roadTint * vec3(1.16, 1.08, .89);
             vec3 darkSoil = roadTint * vec3(.46, .43, .39);
             vec3 earthColor = mix(dust, darkSoil, damp) * mix(1., .73, sheltered);
+
+            float soilGrain = dot(loam, vec3(.27, .58, .15));
             earthColor *=
-                .87 + .25 * pigment + .12 * strokes + (grit - .5) * mix(.035, .16, looseSoil);
+                .85 + .23 * pigment + .20 * soilGrain + (grit - .5) * mix(.035, .15, looseSoil);
             float lip = (1. - smoothstep(.0, .08, abs(abs(wheelBand) - .12))) *
                         (1. - smoothstep(.12, .65, way.a));
             vec3 cartBed = earthColor * (1. - tracks * (.10 + .18 * damp) + .10 * lip);
@@ -413,7 +417,7 @@ export function paintedGround(
                 ${
                   grass
                     ? `
-                      float tip = smoothstep(.03, .78, bladeRoot.y);
+                      float tip = smoothstep(.04, .91, bladeRoot.y);
                       vec3 fieldInk = textureLod(plantGroundMap,
                                                  (instanceMatrix * vec4(position, 1.)).xz * plantGroundUV.xy +
                                                      plantGroundUV.zw,
@@ -421,7 +425,8 @@ export function paintedGround(
                                           .rgb;
                       float petal = smoothstep(.07, .22, length(fieldInk - bedInk));
                       vColor.rgb =
-                          mix(bedInk * color.rgb, mix(plantInk, fieldInk, petal * .65), .15 + .62 * tip);
+                          mix(bedInk * color.rgb, mix(plantInk * vec3(1.15, 1.09, 1.), fieldInk, petal * .65),
+                              .08 + .63 * tip);
                     `
                     : `
                       float outerLeaf = smoothstep(.32, 1.12, length(position.xz));
@@ -537,6 +542,8 @@ export function paintedGround(
       shader.uniforms.pathWear = { value: wearMap };
       shader.uniforms.trackMap = { value: routes };
       shader.uniforms.detailGrain = { value: rockGrain };
+      shader.uniforms.turfGrain = { value: brush };
+      shader.uniforms.hasMeadow = { value: hasMeadow };
       shader.uniforms.realmSize = conditions.size;
       shader.uniforms.burnMap = conditions.mask;
       shader.uniforms.rainGround = conditions.weather;
@@ -547,8 +554,8 @@ export function paintedGround(
       shader.vertexShader =
         `
           attribute vec4 coverage;
-          attribute float hillSoil;
-          varying float rockFace, stoneHeight, groundUp;
+          attribute float hillSoil, turfDensity;
+          varying float rockFace, stoneHeight, groundUp, sward;
           varying vec3 pathGround;
         ` +
         shader.vertexShader.replace(
@@ -559,17 +566,18 @@ export function paintedGround(
             pathGround = vec3(position.xz, coverage.w);
             stoneHeight = position.y;
             groundUp = normal.y;
+            sward = turfDensity;
           `,
         );
 
       shader.fragmentShader =
         `
-          varying float rockFace, stoneHeight, groundUp;
+          varying float rockFace, stoneHeight, groundUp, sward;
           varying vec3 pathGround;
-          uniform sampler2D pathWear, trackMap, detailGrain, burnMap;
+          uniform sampler2D pathWear, trackMap, detailGrain, turfGrain, burnMap;
           uniform vec2 realmSize;
           uniform vec3 rainGround;
-          uniform float wetSeed, floodLevel;
+          uniform float wetSeed, floodLevel, hasMeadow;
 
           float chipHash(vec2 cell) {
             vec3 h = fract(cell.xyx * vec3(.1031, .11369, .13787));
@@ -605,6 +613,18 @@ export function paintedGround(
               float rut = 1. - smoothstep(.025, .12, abs(way.r - .65));
               float relief =
                   -.048 * tread + cartway * (.036 * smoothstep(.72, .93, way.r) - .052 * rut);
+              float turf = hasMeadow * (1. - smoothstep(.13, .48, tread)) *
+                           (1. - smoothstep(.19, .62, rockFace)) *
+                           (1. - smoothstep(-2.3, -.75, pathGround.z)) *
+                           (1. - smoothstep(11., 32., vViewPosition.z));
+
+              vec2 turfUV = pathGround.xy * .30 + wetSeed * .022;
+              vec2 turfDx = dFdx(turfUV), turfDy = dFdy(turfUV);
+              if (turf > .001) {
+                float blade = textureGrad(turfGrain, turfUV, turfDx, turfDy).r - .50;
+                diffuseColor.rgb *= 1. + blade * turf * (.12 + .21 * sward);
+                relief += blade * turf * (.009 + .012 * sward);
+              }
               vec2 gravel = mat2(.91, .415, -.415, .91) * pathGround.xy * 4.8;
               float pixel = max(fwidth(gravel.x), fwidth(gravel.y));
               if (tread > .56 && pathGround.z < -.40) {
@@ -698,9 +718,9 @@ export function paintedGround(
 
     material.needsUpdate = true;
     sources.splice(0).forEach((map) => {
-      if (map !== rockGrain) map.dispose();
+      if (map !== rockGrain && map !== brush) map.dispose();
     });
-    sources.push(rockGrain);
+    sources.push(rockGrain, brush);
   }
 
   return {
