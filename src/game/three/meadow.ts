@@ -40,7 +40,7 @@ export function woodlandEdges(level: LevelData) {
 
 export const grassStand = { common: 0, fresh: 1, shaded: 2, dry: 3 } as const;
 export const meadowPalettes = {
-  forest: ['#a4ad64', '#7fa65a', '#64845c', '#c0b174'],
+  forest: ['#8eab55', '#6b9f50', '#537e52', '#b7af65'],
   falls: ['#517650', '#5e8c5a', '#3b6556', '#86905a'],
   mountains: ['#969774', '#8e9b71', '#717f70', '#afa17b'],
 };

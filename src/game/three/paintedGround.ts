@@ -413,20 +413,15 @@ export function paintedGround(
               vec2 uvGround = sampleXZ * plantGroundUV.xy + plantGroundUV.zw;
               vec3 plantInk = vColor.rgb;
               if (plantGroundUV.x > 0.) {
-                vec3 bedInk = textureLod(plantGroundMap, uvGround, 1.5).rgb;
+                vec3 bedInk = textureLod(plantGroundMap, uvGround, ${grass ? '.35' : '1.5'}).rgb;
                 ${
                   grass
                     ? `
-                      float tip = smoothstep(.04, .91, bladeRoot.y);
-                      vec3 fieldInk = textureLod(plantGroundMap,
-                                                 (instanceMatrix * vec4(position, 1.)).xz * plantGroundUV.xy +
-                                                     plantGroundUV.zw,
-                                                 1.)
-                                          .rgb;
-                      float petal = smoothstep(.07, .22, length(fieldInk - bedInk));
-                      vColor.rgb =
-                          mix(bedInk * color.rgb, mix(plantInk * vec3(1.15, 1.09, 1.), fieldInk, petal * .65),
-                              .08 + .63 * tip);
+                      float petal = smoothstep(.12, .30, length(bedInk - instanceColor));
+                      float distanceFade =
+                          smoothstep(13., 48., distance(cameraPosition, instanceMatrix[3].xyz));
+                      vec3 bladeInk = mix(bedInk, instanceColor, .48 * (1. - petal));
+                      vColor.rgb = bladeInk * mix(color.rgb, vec3(1.), distanceFade * .78);
                     `
                     : `
                       float outerLeaf = smoothstep(.32, 1.12, length(position.xz));

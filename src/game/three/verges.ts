@@ -11,59 +11,69 @@ import type { GroundConditions } from './groundConditions';
 
 export const grassNames = ['Low meadow grass', 'Meadow grass', 'High meadow grass'] as const;
 
-function meadowBlades(form: number, distant = false) {
+const bladeCounts = [84, 28, 9];
+
+function meadowBlades(form: number, detail: number) {
   const positions: number[] = [];
   const colors: number[] = [];
   const normals: number[] = [];
   const roots: number[] = [];
-  const count = distant ? [7, 6, 8][form] : [20, 14, 18][form];
+  const indices: number[] = [];
+  const count = bladeCounts[detail];
 
   for (let i = 0; i < count; i++) {
     const random = (offset: number) =>
       THREE.MathUtils.euclideanModulo(Math.sin(i * 43.7 + form * 63.4 + offset) * 7138.3, 1);
-    const x = (random(2) - 0.5) * 1.44,
-      z = (random(7) - 0.5) * 1.44;
-    const height = (0.1 + 0.12 * random(23)) * [0.53, 1, 1.18][form];
-    const angle = (random(3) - 0.5) * (form === 1 ? 2.45 : 6.28);
+    // Even the first few blades must cover the whole clump at a distance.
+    const radius = 0.67 * Math.sqrt((0.5 + i * 0.754877666) % 1);
+    const theta = i * 3.577 + form;
+    const x = radius * Math.cos(theta),
+      z = radius * Math.sin(theta);
+    const height = (0.82 + 0.35 * random(23)) * [0.18, 0.21, 0.235][form];
+    const angle = (random(3) - 0.5) * 3.6;
     const dx = Math.cos(angle);
     const dz = Math.sin(angle);
-    const reach = (0.21 + 0.26 * random(17)) * [1.25, 1.14, 0.65][form];
-    const width = (0.043 + 0.032 * random(16)) * (distant ? 1.22 : 1);
-    const arc = 0.23 * (random(13) - 0.5);
+    const reach = (0.065 + 0.16 * random(17)) * [0.58, 0.92, 0.85][form];
+    const width =
+      (0.037 + 0.027 * random(16)) *
+      (detail === 0 ? [0.77, 0.94, 1.12][form] : detail === 1 ? 1.86 : 2.28);
+    const face = 6.28 * random(13),
+      light = 0.94 + 0.12 * random(7);
+    const fadeAt = i < bladeCounts[2] ? 50 : i < bladeCounts[1] ? 26 : 10;
 
     function vertex(t: number, side: number) {
-      const bend = reach * t * (form === 2 ? 0.14 + 0.86 * t : form === 1 ? 0.5 + 0.5 * t : 1);
-      const edge = width * side * (1 - t) * (0.63 + 0.87 * Math.sin(t * Math.PI));
-      const sweep = arc * t * t + edge;
+      const bend = reach * t * (0.24 + 0.76 * t);
+      const edge = width * side * (1 - 0.58 * t);
       positions.push(
-        x + dx * bend - dz * sweep,
-        height * Math.sin(t * [2.58, 2.03, 1.66][form]),
-        z + dz * bend + dx * sweep,
+        x + dx * bend + Math.cos(face) * edge,
+        height * t,
+        z + dz * bend + Math.sin(face) * edge,
       );
-      roots.push(x, t, z);
-      normals.push(dx * t * 0.28, 0.98, dz * t * 0.28);
-      colors.push(0.9 + 0.19 * t, 0.92 + 0.16 * t, 0.88 + 0.15 * t);
+      roots.push(x, t, z, fadeAt);
+      normals.push(dx * t * 0.32, 0.96, dz * t * 0.32);
+      colors.push(light * (0.44 + 1.01 * t), light * (0.6 + 0.8 * t), light * (0.56 + 0.45 * t));
     }
 
-    const segments = distant ? 2 : form === 0 ? 3 : 4;
-
-    for (let j = 0; j < segments; j++) {
-      const a = j / segments,
-        b = (j + 1) / segments;
-      vertex(a, -1);
-      vertex(b, -1);
-      vertex(a, 1);
-      vertex(a, 1);
-      vertex(b, -1);
-      vertex(b, 1);
+    let base = positions.length / 3;
+    vertex(0, -1);
+    vertex(0, 1);
+    if (detail === 0 && i % 2 === 0) {
+      vertex(0.55, -1);
+      vertex(0.55, 1);
+      indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+      base += 2;
     }
+
+    vertex(1, 0);
+    indices.push(base, base + 2, base + 1);
   }
 
   const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(indices);
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('bladeRoot', new THREE.Float32BufferAttribute(roots, 3));
+  geometry.setAttribute('bladeRoot', new THREE.Float32BufferAttribute(roots, 4));
 
   return geometry;
 }
@@ -147,10 +157,12 @@ export function buildVerges(
   }
 
   const grasses = grassNames.map((name, form) => {
-    const near = meadowBlades(form),
-      far = meadowBlades(form, true);
+    const near = meadowBlades(form, 0);
+    const middle = meadowBlades(form, 1);
+    const far = meadowBlades(form, 2);
     near.name = name;
-    return { near, far };
+
+    return { near, middle, far };
   });
 
   const sett = wornSett();
@@ -162,33 +174,53 @@ export function buildVerges(
   });
   const stone = new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true });
   const breeze = { value: 0 };
+  const pressure = meadow ? conditions.grassPressure() : null;
 
   foliage.onBeforeCompile = (shader) => {
     shader.uniforms.meadowTime = breeze;
     shader.uniforms.meadowWind = conditions.wind;
+    shader.uniforms.grassPressure = { value: pressure };
     shader.vertexShader =
-      'uniform float meadowTime; uniform vec3 meadowWind; attribute vec3 bladeRoot;\n' +
+      `
+        uniform float meadowTime;
+        uniform vec3 meadowWind;
+        uniform sampler2D grassPressure;
+        attribute vec4 bladeRoot;
+      ` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
           #include <begin_vertex>
-          vec2 rootKey = instanceMatrix[3].xz + bladeRoot.xz * 3.73;
-          float twist =
-              fract(dot(fract(rootKey * vec2(.1031, .1379)), fract(rootKey.yx * .3183) + 13.37)) -
-              .5;
-          vec2 blade = transformed.xz - bladeRoot.xz;
-          transformed.xz += vec2(-blade.y, blade.x) * twist * .89 * bladeRoot.y;
-          transformed.y *= 1. + twist * .52 * bladeRoot.y;
-          vec2 windInClump = vec2(dot(normalize(instanceMatrix[0].xz), meadowWind.xy),
-                                  dot(normalize(instanceMatrix[2].xz), meadowWind.xy));
-          float wave = meadowTime * 1.72 - dot(instanceMatrix[3].xz, meadowWind.xy) * .78;
-          float gust = .71 + .29 * sin(wave) + .14 * sin(wave * 1.57 + rootKey.x * .11);
-          float flex = bladeRoot.y * bladeRoot.y * position.y;
-          transformed.xz += windInClump * flex * (.045 * sin(wave) + .19 * meadowWind.z * gust);
+          float t = bladeRoot.y;
+          float phase = dot(sampleXZ, meadowWind.xy) - meadowTime * 1.38;
+          float ripple = sin(dot(sampleXZ, vec2(.74, -1.08)) + .81 * meadowTime);
+          float wave = sin(.88 * phase + .86 * ripple) + .36 * sin(2.34 * phase + ripple);
+          vec2 lean = meadowWind.xy * (.08 * wave + meadowWind.z * (.24 + .13 * wave));
+          ${
+            pressure
+              ? `
+                vec2 contactUV = sampleXZ / burnSize;
+                if (all(greaterThan(contactUV, vec2(0.))) && all(lessThan(contactUV, vec2(1.)))) {
+                  vec3 contact = textureLod(grassPressure, contactUV, 0.).rgb;
+                  lean += .88 * (2. * contact.xy - contact.z);
+                  transformed.y *= 1. - .81 * contact.z * t;
+                }
+              `
+              : ''
+          }
+          float flex = t * position.y * length(instanceMatrix[1].xyz) /
+                       dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
+          transformed.xz +=
+              vec2(dot(instanceMatrix[0].xz, lean), dot(instanceMatrix[2].xz, lean)) * flex;
+          float fade = smoothstep(bladeRoot.w, bladeRoot.w + 11.,
+                                  distance(cameraPosition, instanceMatrix[3].xyz));
+          transformed = mix(transformed, vec3(bladeRoot.x, 0., bladeRoot.z), fade);
+          vColor.rgb *= 1. + .054 * t * wave;
         `,
       );
   };
 
+  foliage.customProgramCacheKey = () => 'meadow-' + meadow;
   surface.tintFromGround(foliage, 'grass');
   conditions.vegetation(foliage);
   const bankGrass = new THREE.Color(region === 'winter' ? '#9d9f87' : '#aca478');
@@ -337,9 +369,11 @@ export function buildVerges(
       { left: width, top: 0, right: width + margin, bottom: height, exterior: true },
     );
 
+  const chunk = 8;
+
   for (const { left, top, right, bottom, exterior } of patches)
-    for (let row = top; row < bottom; row += 12)
-      for (let col = left; col < right; col += 12) {
+    for (let row = top; row < bottom; row += chunk)
+      for (let col = left; col < right; col += chunk) {
         const stands = grasses.map(() => ({
           blades: [] as THREE.Matrix4[],
           greens: [] as THREE.Color[],
@@ -347,8 +381,8 @@ export function buildVerges(
         const paving: THREE.Matrix4[] = [];
         const minerals: THREE.Color[] = [];
 
-        for (let j = row; j < Math.min(row + 12, bottom); j++)
-          for (let i = col; i < Math.min(col + 12, right); i++) {
+        for (let j = row; j < Math.min(row + chunk, bottom); j++)
+          for (let i = col; i < Math.min(col + chunk, right); i++) {
             const id = exterior ? -1 : j * width + i;
             const tile = exterior ? 'ground' : level.tiles[id];
             for (const run of surface.pavingRuns.get(id) ?? []) paveRun(run, paving, minerals);
@@ -377,19 +411,18 @@ export function buildVerges(
             for (let iz = 0; iz < steps; iz++)
               for (let ix = 0; ix < steps; ix++) {
                 const pitch = 2 / steps;
-                const x = 2 * i + pitch * (ix + 0.5 + (random() - 0.5) * 0.75);
-                const z = 2 * j + pitch * (iz + 0.5 + (random() - 0.5) * 0.75);
+                const x = 2 * i + pitch * (ix + 0.5 + (random() - 0.5) * 0.38);
+                const z = 2 * j + pitch * (iz + 0.5 + (random() - 0.5) * 0.38);
                 if (surface.tilledAt(x, z)) continue;
                 const traffic = surface.wearAt(x, z, 0);
                 const pavingRate = surface.wearAt(x, z, 1);
                 const cover = roadside ? surface.roadCover(x, z) : 0;
-                const verge = cover > 0.045 && cover < 0.73 && traffic < 0.62;
                 const fringe = exterior ? surface.meadowFringe(x, z) : 1;
 
                 if (
                   random() > fringe * (1 - traffic * 0.65) * (1 - pavingRate) ||
-                  traffic > 0.62 ||
-                  pavingRate > 0.32 ||
+                  traffic > 0.46 ||
+                  pavingRate > 0.27 ||
                   surface.inCascade(x, z)
                 )
                   continue;
@@ -399,8 +432,8 @@ export function buildVerges(
                 const growth =
                   turf?.growth ??
                   THREE.MathUtils.smoothstep(soilNoise(x * 0.31, z * 0.39, seed + 74), 0.24, 0.72);
-                if (bank > -3.4 && bank > -surface.bareBankWidth(x, z) + 0.16 * (growth - 0.5))
-                  continue;
+                const shore = bank > -4 ? bank + surface.bareBankWidth(x, z) : bank;
+                if (shore > 0.16 * (growth - 0.5)) continue;
                 if (bankPlants && (bank < -3.8 || growth < 0.66 || random() > 0.22)) continue;
 
                 const exposed = surface.rockExposure(x, z);
@@ -435,32 +468,34 @@ export function buildVerges(
 
                 const tall = Math.max(turf?.tall ?? growth * 0.35, 0.83 * shelter * (1 - canopy));
                 const thickness = Math.max(growth, shelter);
-                if (
-                  meadow &&
-                  random() > (0.13 + 0.34 * thickness + 0.4 * tall) * (1 - 0.44 * canopy)
-                )
-                  continue;
-
+                if (meadow && random() > (0.98 + 0.02 * thickness) * (1 - 0.62 * canopy)) continue;
+                const verge = 1 - 0.48 * THREE.MathUtils.smoothstep(cover, 0.01, 0.42);
                 const pressed =
-                  (1 - 0.78 * traffic) *
-                  (verge ? 0.72 : tile === 'forest' ? 0.74 + 0.26 * shelter : 1);
-                const bladeHeight =
-                  (0.36 + 1.66 * tall) * pressed * (0.8 + 0.34 * random()) * (1 - 0.6 * canopy);
-                const ground = surface.groundAt(x, z);
+                  (1 - 1.45 * traffic) * verge * (tile === 'forest' ? 0.74 + 0.26 * shelter : 1);
+                const edge = THREE.MathUtils.smoothstep(shore, -0.85, 0.15);
 
+                const bladeHeight =
+                  (0.77 + 0.33 * thickness + 0.44 * tall) *
+                  pressed *
+                  (0.91 + 0.18 * random()) *
+                  (1 - 0.67 * canopy) *
+                  (1 - 0.65 * edge);
+
+                const ground = surface.groundAt(x, z);
                 normal
                   .set(
-                    ground - surface.groundAt(x + 0.24, z),
-                    0.24,
-                    ground - surface.groundAt(x, z + 0.24),
+                    surface.groundAt(x - 0.22, z) - surface.groundAt(x + 0.22, z),
+                    0.44,
+                    surface.groundAt(x, z - 0.22) - surface.groundAt(x, z + 0.22),
                   )
                   .normalize();
 
-                dummy.position.set(x, ground - 0.014, z);
+                dummy.position.set(x, ground - 0.018, z);
                 dummy.quaternion.setFromUnitVectors(up, normal);
                 const wind = 1.2 + 2.5 * soilNoise(x * 0.14, z * 0.14, seed + 83);
                 dummy.rotateY(wind + (random() - 0.5) * 1.8);
-                const spread = pitch * (0.78 + 0.46 * thickness + 0.25 * random());
+                const spread =
+                  pitch * (1.02 + 0.1 * thickness + 0.1 * random()) * (1 - 0.76 * traffic);
                 dummy.scale.set(spread, bladeHeight, spread);
 
                 const habit =
@@ -474,7 +509,7 @@ export function buildVerges(
                 if (!turf) color.copy(bankGrass);
                 if (inkWeight > 0)
                   color.lerp(shrubInk.multiplyScalar(1 / inkWeight), 0.9 * shelter);
-                stands[form].greens.push(color.multiplyScalar(1.04 + 0.12 * random()).clone());
+                stands[form].greens.push(color.multiplyScalar(1.02 + 0.1 * random()).clone());
               }
           }
 
@@ -482,46 +517,52 @@ export function buildVerges(
           geo: THREE.BufferGeometry,
           mat: THREE.Material,
           poses: THREE.Matrix4[],
-          tints: THREE.Color[] | undefined,
-          shadow: boolean,
-          distantGrass?: THREE.BufferGeometry,
+          tints: THREE.Color[],
+          grass?: (typeof grasses)[number],
         ) {
           if (!poses.length) return;
           const mesh = new THREE.InstancedMesh(geo, mat, poses.length);
           poses.forEach((m, i) => {
             mesh.setMatrixAt(i, m);
-            if (tints) mesh.setColorAt(i, tints[i]);
+            mesh.setColorAt(i, tints[i]);
           });
-          mesh.castShadow = shadow;
+          mesh.castShadow = !grass;
           mesh.receiveShadow = true;
           mesh.computeBoundingSphere();
           meshes.push(mesh);
 
-          if (!distantGrass) {
+          if (!grass) {
             group.add(mesh);
             return;
           }
-          const distant = new THREE.InstancedMesh(distantGrass, mat, 0);
-          distant.count = mesh.count;
-          distant.instanceMatrix = mesh.instanceMatrix;
-          distant.instanceColor = mesh.instanceColor;
-          distant.boundingSphere = mesh.boundingSphere;
-          distant.receiveShadow = true;
-
           const lod = new THREE.LOD();
           lod.position.copy(mesh.boundingSphere!.center);
           mesh.position.copy(lod.position).negate();
-          distant.position.copy(mesh.position);
           lod.addLevel(mesh, 0);
-          lod.addLevel(distant, 30, 0.12);
+
+          for (const [geometry, distance] of [
+            [grass.middle, 21],
+            [grass.far, 39],
+          ] as const) {
+            const distant = new THREE.InstancedMesh(geometry, mat, 0);
+            distant.count = mesh.count;
+            distant.instanceMatrix = mesh.instanceMatrix;
+            distant.instanceColor = mesh.instanceColor;
+            distant.boundingSphere = mesh.boundingSphere;
+            distant.receiveShadow = true;
+            distant.position.copy(mesh.position);
+            lod.addLevel(distant, distance, 0.08);
+            meshes.push(distant);
+          }
+
+          lod.addLevel(new THREE.Group(), 72);
           group.add(lod);
-          meshes.push(distant);
         }
 
         stands.forEach(({ blades, greens }, i) =>
-          batch(grasses[i].near, foliage, blades, greens, false, grasses[i].far),
+          batch(grasses[i].near, foliage, blades, greens, grasses[i]),
         );
-        batch(sett, stone, paving, minerals, true);
+        batch(sett, stone, paving, minerals);
       }
 
   return {
@@ -531,8 +572,9 @@ export function buildVerges(
     },
     dispose() {
       meshes.forEach((mesh) => mesh.dispose());
-      grasses.forEach(({ near, far }) => {
+      grasses.forEach(({ near, middle, far }) => {
         near.dispose();
+        middle.dispose();
         far.dispose();
       });
       sett.dispose();
