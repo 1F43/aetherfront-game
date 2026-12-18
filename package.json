@@ -1,5 +1,6 @@
 {
   "name": "aetherfront",
+  "description": "A real-time strategy game with procedurally generated battlefields, built with TypeScript and Three.js.",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -7,6 +8,7 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
+    "test": "node --experimental-strip-types --test tests/realmRoutes.test.mjs",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
