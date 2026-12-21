@@ -1,10 +1,10 @@
 # Aetherfront
 
-I was thinking about [Z](https://store.steampowered.com/app/275530/Z/), an old strategy game from the ’90s, and wondered what that scramble for territory would look and feel like in 3D. That was about as far as the plan went.
+![A blue squad crosses a wooden bridge toward a village beside the waterfall in Mistfall Reach](screenshots/mistfall-reach.webp)
 
-I started out generating random terrain and playing around with textures. Then I wondered how much else I could leave up to chance. If the river takes a different path every time, where should the villages go? And where would you build a bridge to get from one to the other?
+Aetherfront is loosely inspired by [Z](https://store.steampowered.com/app/275530/Z/), a real-time strategy game from the ’90s. I wanted to see what that frantic race for territory would feel like in 3D, right in the browser.
 
-Somewhere along the way I got a little carried away with the medieval side of things. Now there are knights and mages fighting over those bridges, and the villagers are busy putting out fires.
+Things got a little out of hand. The robots became knights and mages, the maps became procedurally generated, and somehow I ended up teaching villagers to put out fires.
 
 ## How it works
 
